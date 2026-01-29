@@ -76,7 +76,7 @@ async function transformQuery(question, history) {
     });
 
     const response = await ai.models.generateContent({
-      model: "gemini-1.5-flash",
+      model: "gemini-3-flash-preview",
       contents: tempHistory,
       config: {
         systemInstruction: `You are a query rewriting expert. Based on the provided chat history, rephrase the "Follow Up user Question" into a complete, standalone question that can be understood without the chat history.
@@ -468,7 +468,7 @@ app.post('/api/chat', async (req, res) => {
 
     // Generate response
     const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash-exp",
+      model: "gemini-3-flash-preview",
       contents: history,
       config: {
         systemInstruction: `You are a Retrieval-Augmented Generation Model, Your name is Enigma.
