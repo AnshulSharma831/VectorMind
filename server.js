@@ -18,7 +18,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 // Middleware
 app.use(cors());
@@ -76,7 +76,7 @@ async function transformQuery(question, history) {
     });
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-2.0-flash-exp",
       contents: tempHistory,
       config: {
         systemInstruction: `You are a query rewriting expert. Based on the provided chat history, rephrase the "Follow Up user Question" into a complete, standalone question that can be understood without the chat history.
@@ -141,6 +141,39 @@ async function deleteAllVectors(pineconeIndex) {
     console.log("📝 Proceeding with indexing anyway");
     // Don't throw - allow indexing to continue
   }
+}
+
+// Helper function to process documents in smaller batches
+async function processBatchedDocuments(chunkedDocs, embeddings, pineconeIndex, batchSize = 50) {
+  console.log(`💾 Processing ${chunkedDocs.length} chunks in batches of ${batchSize}...`);
+  
+  const totalBatches = Math.ceil(chunkedDocs.length / batchSize);
+  
+  for (let i = 0; i < chunkedDocs.length; i += batchSize) {
+    const currentBatch = Math.floor(i / batchSize) + 1;
+    const batch = chunkedDocs.slice(i, i + batchSize);
+    
+    console.log(`📦 Processing batch ${currentBatch}/${totalBatches} (${batch.length} chunks)...`);
+    
+    try {
+      await PineconeStore.fromDocuments(batch, embeddings, {
+        pineconeIndex,
+        maxConcurrency: 3, // Reduced from 5 to avoid rate limits
+      });
+      
+      console.log(`✅ Batch ${currentBatch}/${totalBatches} completed`);
+      
+      // Small delay between batches to avoid rate limits
+      if (i + batchSize < chunkedDocs.length) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    } catch (batchError) {
+      console.error(`❌ Error in batch ${currentBatch}:`, batchError.message);
+      throw batchError;
+    }
+  }
+  
+  console.log("✅ All batches processed successfully");
 }
 
 // Upload PDF endpoint
@@ -287,15 +320,9 @@ app.post('/api/index-pdf', async (req, res) => {
     currentStep = 'deleting_vectors';
     await deleteAllVectors(pineconeIndex);
 
-    // Store new vectors
+    // Store new vectors using batched processing
     currentStep = 'storing_vectors';
-    console.log(`💾 Storing ${chunkedDocs.length} vectors in Pinecone...`);
-    
-    await PineconeStore.fromDocuments(chunkedDocs, embeddings, {
-      pineconeIndex,
-      maxConcurrency: 5,
-    });
-    console.log("✅ Data stored successfully in Pinecone");
+    await processBatchedDocuments(chunkedDocs, embeddings, pineconeIndex, 50);
 
     // Clean up old PDF files (optional - keep only the latest)
     currentStep = 'cleanup';
@@ -441,7 +468,7 @@ app.post('/api/chat', async (req, res) => {
 
     // Generate response
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-2.0-flash-exp",
       contents: history,
       config: {
         systemInstruction: `You are a Retrieval-Augmented Generation Model, Your name is Enigma.
@@ -516,7 +543,7 @@ server.on('error', (error) => {
     console.error(`   1. Kill the process using port ${PORT}:`);
     console.error(`      netstat -ano | findstr :${PORT}`);
     console.error(`      taskkill /PID <PID> /F`);
-    console.error(`\n   2. Change PORT in .env file to a different port (e.g., 5001)\n`);
+    console.error(`\n   2. Change PORT in .env file to a different port (e.g., 5002)\n`);
     process.exit(1);
   } else {
     console.error('Server error:', error);

@@ -4,7 +4,7 @@ import axios from 'axios';
 const api = axios.create({
   // Prefer env override; fallback to dev proxy (empty) or 5001 to match backend default
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001',
-  timeout: 30000, // 30 seconds timeout
+  timeout: 300000, // 5 minutes timeout (increased from 30 seconds for large PDF processing)
   headers: {
     // Don't set Content-Type globally: FormData uploads must set multipart boundary automatically.
     Accept: 'application/json',
@@ -48,9 +48,9 @@ api.interceptors.response.use(
     if (!error.response) {
       // Network error or timeout
       if (error.code === 'ECONNABORTED') {
-        error.message = 'Request timeout. Please try again.';
+        error.message = 'Request timeout. The PDF processing is taking longer than expected. Please try with a smaller PDF or wait a moment and try again.';
       } else if (error.message === 'Network Error') {
-        error.message = 'Cannot connect to server. Please ensure the backend is running.';
+        error.message = 'Cannot connect to server. Please ensure the backend is running on port 5001.';
       }
     }
     return Promise.reject(error);
